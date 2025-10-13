@@ -1,0 +1,46 @@
+namespace: cdp-ai
+
+
+successfulJobsHistoryLimit: 3
+failedJobsHistoryLimit: 1
+
+containerImage: "asia-docker.pkg.dev/gcp-20240315-004/bi-cdp/ai_python_cdp_model_monitor_bbin:rd"
+
+cronJobs:
+  - name: cdp-model-monitor-generate-label
+    platform: bbin
+    schedule: "00 17 * * *"
+    suspend: "true"
+    envConfigmapInclude:
+      - envConfigmap: monitor-env
+    container:
+      command:  "sh batch/generate_label.sh"
+      env:
+        - name: CDP_GCS_BUCKET
+          value: "ghr-cdp-rd"
+      resources:
+        requests:
+          cpu: "300m"
+          memory: "800Mi"
+        limits:
+          cpu: "400m"
+          memory: "1200Mi"
+
+  - name: cdp-model-monitor
+    platform: bbin
+    schedule: "00 18 * * 1"
+    suspend: "true"
+    envConfigmapInclude:
+      - envConfigmap: monitor-env
+    container:
+      command:  "sh batch/monitor.sh"
+      env:
+        - name: CDP_GCS_BUCKET
+          value: "ghr-cdp-rd"
+      resources:
+        requests:
+          cpu: "300m"
+          memory: "800Mi"
+        limits:
+          cpu: "400m"
+          memory: "1200Mi"

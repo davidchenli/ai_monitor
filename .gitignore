@@ -1,0 +1,14 @@
+/venv/
+*.csv
+*.h5
+*.npz
+*.bak
+*.log
+/cert/*
+.ipynb_checkpoints
+v2_config.ini
+/monitor
+/.ideadu -ah . | sort -h
+/.env
+__pycache__
+.idea/
