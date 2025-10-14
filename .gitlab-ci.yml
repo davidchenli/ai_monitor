@@ -1,0 +1,305 @@
+stages:
+  - test
+  - coverage
+  - build
+  - deploy
+
+variables:
+  #=====default variable===============
+  AR_PROJECT_ID: gcp-20240315-004
+  AR_PATH: asia-docker.pkg.dev
+  REPO_PATH: bi-data
+  AR_REPO: $AR_PATH/$AR_PROJECT_ID/$REPO_PATH
+  PYTHON_IMAGE: python:3.11
+  GOOGLE_IMAGE: google/cloud-sdk:latest
+  GIT_SUBMODULE_STRATEGY: recursive
+  #===== GCP project ID======================
+  BBIN_PROD_PROJECT_ID: gcp-20221207-002
+  BBIN_STAGING_PROJECT_ID: gcp-20240131-018
+  BBIN_QA_PROJECT_ID: gcp-20221207-003
+  BBIN_DEV_PROJECT_ID: gcp-20221207-004
+  BBGP_PROD_PROJECT_ID: gcp-20220720-001
+  BBGP_STAGING_PROJECT_ID: gcp-20240131-019
+  BBGP_QA_PROJECT_ID: gcp-20220831-001
+  BBGP_DEV_PROJECT_ID: gcp-20221207-001
+  MIDORI_PROD_PROJECT_ID: ph-btg-bi
+  MIDORI_STAGING_PROJECT_ID: midori-bi-data-plat-staging
+  MIDORI_IT_PROJECT_ID: midori-bi-data-plat-it
+  MIDORI_QA_PROJECT_ID: ""
+  MIDORI_DEV_PROJECT_ID: ""
+  XC_PROD_PROJECT_ID: xc-data-platform-prod
+  XC_STAGING_PROJECT_ID: xc-data-platform-staging
+  XC_IT_PROJECT_ID: xc-data-platform-it
+  XC_QA_PROJECT_ID: xc-data-platform-qa
+  XC_DEV_PROJECT_ID: xc-data-platform-dev
+  #====variable for project======
+  MIN_COVERAGE_RATE: 50
+  CHART_NAME: "helm-generic-cronjob"
+  CHART_VERSION: 0.1.0
+  RELEASE_NAME: bbin-cdp-tag-system-monitor
+  NAMESPACE: audit
+  NODE_POOL: etl-pool
+
+
+.default-branch-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^release-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^hotfix-./"
+    - if: $CI_COMMIT_BRANCH == "originmain"
+    - if: $CI_COMMIT_BRANCH == "hotfix" && $PLATFORM_ENV != ""
+.default-test-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH =~ "/^hotfix-./"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "hotfix" && $PLATFORM_ENV != ""
+      when: manual
+    - if: "$CI_COMMIT_BRANCH =~ /^prod-/"
+      when: manual
+    - if: "$CI_COMMIT_BRANCH =~ /.*/"
+      when: always
+.default-coverage-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "originmain"
+      when: manual
+.default-deploy-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-./"
+    - if: $CI_COMMIT_BRANCH =~ "/^release-./"
+      when: manual
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-./"
+      when: manual
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-./"
+      when: manual
+    - if: $CI_COMMIT_BRANCH =~ "/^hotfix-./"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "hotfix" && $PLATFORM_ENV != ""
+
+default:
+  tags:
+    - $RUNNER_TAG
+
+workflow:
+  rules:
+    #merge request for BBIN
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        RUNNER_TAG: "bi-common-dev"
+    - if: $CI_COMMIT_BRANCH == "originmain"
+      variables:
+        RUNNER_TAG: "bi-common-prod"
+
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-bbin./"
+      variables:
+        RUNNER_TAG: "bi-common-dev"
+        GKE_PROJECT_ID: $BBIN_DEV_PROJECT_ID
+        GKE_ClUSTER: "dev-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/dev/bbin.yml"
+        # HELM_CONFIG: "--debug --dry-run"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-bbin./"
+      variables:
+        RUNNER_TAG: "bi-common-qa"
+        GKE_PROJECT_ID: $BBIN_QA_PROJECT_ID
+        GKE_ClUSTER: "qa-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/bbin_qa.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-bbin./" || $CI_COMMIT_BRANCH =~ "/^hotfix-bbin./"
+      variables:
+        RUNNER_TAG: "bi-common-staging"
+        GKE_PROJECT_ID: $BBIN_STAGING_PROJECT_ID
+        GKE_ClUSTER: "staging-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/staging/bbin.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-bbin./"
+      variables:
+        RUNNER_TAG: "bi-common-prod"
+        GKE_PROJECT_ID: $BBIN_PROD_PROJECT_ID
+        GKE_ClUSTER: "prod-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/prod/bbin.yml"
+
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-bbgp./"
+      variables:
+        RUNNER_TAG: "bi-common-dev"
+        GKE_PROJECT_ID: $BBGP_DEV_PROJECT_ID
+        GKE_ClUSTER: "dev-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/dev/bbgp.yml"
+        # HELM_CONFIG: "--debug --dry-run"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-bbgp./"
+      variables:
+        RUNNER_TAG: "bi-common-qa"
+        GKE_PROJECT_ID: $BBGP_QA_PROJECT_ID
+        GKE_ClUSTER: "qa-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/bbgp_qa.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-bbgp./" || $CI_COMMIT_BRANCH =~ "/^hotfix-bbgp./"
+      variables:
+        RUNNER_TAG: "bi-common-staging"
+        GKE_PROJECT_ID: $BBGP_STAGING_PROJECT_ID
+        GKE_ClUSTER: "staging-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/staging/bbgp.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-bbgp./"
+      variables:
+        RUNNER_TAG: "bi-common-prod"
+        GKE_PROJECT_ID: $BBGP_PROD_PROJECT_ID
+        GKE_ClUSTER: "prod-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/prod/bbgp.yml"
+
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-midori./"
+      variables:
+        RUNNER_TAG: "bi-common-dev"
+        GKE_PROJECT_ID: $MIDORI_DEV_PROJECT_ID
+        GKE_ClUSTER: "dev-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-southeast1-a"
+        HELM_VALUES: "helm_values/dev/midori.yml"
+        # HELM_CONFIG: "--debug --dry-run"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-midori./"
+      variables:
+        RUNNER_TAG: "bi-common-qa"
+        GKE_PROJECT_ID: $MIDORI_QA_PROJECT_ID
+        GKE_ClUSTER: "qa-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-southeast1-a"
+        HELM_VALUES: "helm_values/qa/midori.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-midori./" || $CI_COMMIT_BRANCH =~ "/^hotfix-midori./"
+      variables:
+        RUNNER_TAG: "bi-common-staging"
+        GKE_PROJECT_ID: $MIDORI_STAGING_PROJECT_ID
+        GKE_ClUSTER: "staging-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-southeast1-a"
+        HELM_VALUES: "helm_values/staging/midori.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-midori./"
+      variables:
+        RUNNER_TAG: "bi-common-prod"
+        GKE_PROJECT_ID: $MIDORI_PROD_PROJECT_ID
+        GKE_ClUSTER: "prod-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-southeast1-a"
+        HELM_VALUES: "helm_values/prod/midori.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^release-midori./"
+      variables:
+        RUNNER_TAG: "bi-common-it"
+        GKE_PROJECT_ID: $MIDORI_IT_PROJECT_ID
+        GKE_ClUSTER: "it-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-southeast1-a"
+        HELM_VALUES: "helm_values/ir/midori.yml"
+
+    - if: $CI_COMMIT_BRANCH =~ "/^dev-xc./"
+      variables:
+        RUNNER_TAG: "bi-common-dev"
+        GKE_PROJECT_ID: $XC_DEV_PROJECT_ID
+        GKE_ClUSTER: "dev-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/dev/xc.yml"
+        # HELM_CONFIG: "--debug --dry-run"
+    - if: $CI_COMMIT_BRANCH =~ "/^qa-xc./"
+      variables:
+        RUNNER_TAG: "bi-common-qa"
+        GKE_PROJECT_ID: $XC_QA_PROJECT_ID
+        GKE_ClUSTER: "qa-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/qa/xc.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^release-xc./"
+      variables:
+        RUNNER_TAG: "bi-common-it"
+        GKE_PROJECT_ID: $XC_IT_PROJECT_ID
+        GKE_ClUSTER: "it-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/it/xc.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^staging-xc./" || $CI_COMMIT_BRANCH =~ "/^hotfix-xc./"
+      variables:
+        RUNNER_TAG: "bi-common-staging"
+        GKE_PROJECT_ID: $XC_STAGING_PROJECT_ID
+        GKE_ClUSTER: "staging-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/staging/xc.yml"
+    - if: $CI_COMMIT_BRANCH =~ "/^prod-xc./"
+      variables:
+        RUNNER_TAG: "bi-common-prod"
+        GKE_PROJECT_ID: $XC_PROD_PROJECT_ID
+        GKE_ClUSTER: "prod-cdc-cluster"
+        GKE_ClUSTER_ZONE: "asia-east1-a"
+        HELM_VALUES: "helm_values/prod/xc.yml"
+
+test:
+  stage: test
+  image:
+    name: ${PYTHON_IMAGE}
+  before_script:
+    - if [[ "$CI_COMMIT_BRANCH" == "hotfix" ]] || [[ "$CI_COMMIT_BRANCH" == "prod-"* ]] ; then if [ "$IGNORE_TEST" == "true" ]; then echo "ignore $CI_COMMIT_BRANCH test";exit 0; else echo "start $CI_COMMIT_BRANCH test";fi;else echo "start $CI_COMMIT_BRANCH test";fi
+  script:
+    - mv .env.test .env
+    - pip3 install --upgrade pip
+    - pip3 install --no-cache-dir -r requirements.txt
+    - python -m pytest tests --cov=service --cov-report xml --cov-fail-under=${MIN_COVERAGE_RATE}
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+  rules:
+    - !reference [ .default-test-rules,rules ]
+
+coverage:
+  stage: coverage
+  image:
+    name: ${PYTHON_IMAGE}
+  before_script:
+    - apt-get -qq update
+    - apt-get install -y jq
+  script:
+    - mv .env.test .env
+    - pip3 install --upgrade pip
+    - pip3 install --no-cache-dir -r requirements.txt
+    - python -m pytest tests --cov=service --cov-report json --cov-fail-under=${MIN_COVERAGE_RATE}
+    - jq .totals.percent_covered_display coverage.json |  jq -r '. + "%"' > rm_coverage.txt
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    paths:
+      - rm_coverage.txt
+  rules:
+    - !reference [ .default-coverage-rules,rules ]
+
+docker-build:
+  stage: build
+  image:
+    name: google/cloud-sdk:447.0.0-alpine
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: $DOCKER_TLS_CERTDIR/client
+    DOCKER_DRIVER: overlay2
+  services:
+    - docker:24.0.6-dind-alpine3.18
+  script:
+    - echo "Y" | gcloud auth configure-docker $AR_PATH
+    - echo ${CI_PROJECT_NAME}:${CI_COMMIT_BRANCH}-${CI_COMMIT_SHORT_SHA}
+    - echo $AR_PATH/$AR_PROJECT_ID/$REPO_PATH/${CI_PROJECT_NAME}:${CI_COMMIT_BRANCH}-${CI_COMMIT_SHORT_SHA}
+    - docker build --no-cache --pull --force-rm -t $AR_PATH/$AR_PROJECT_ID/$REPO_PATH/${CI_PROJECT_NAME}:${CI_COMMIT_BRANCH}-${CI_COMMIT_SHORT_SHA} -f Dockerfile .
+    - docker image ls
+    - docker push $AR_PATH/$AR_PROJECT_ID/$REPO_PATH/${CI_PROJECT_NAME}:${CI_COMMIT_BRANCH}-${CI_COMMIT_SHORT_SHA}
+  rules:
+    - !reference [ .default-branch-rules,rules ]
+
+helm-deploy:
+  stage: deploy
+  image: asia-docker.pkg.dev/gcp-20240315-004/bi-data/image-gcloud-kubectl-helm-buildx:latest
+  script:
+    - helm version
+    - gcloud container clusters get-credentials $GKE_ClUSTER --zone $GKE_ClUSTER_ZONE --project $GKE_PROJECT_ID
+    - gcloud auth print-access-token | helm registry login -u oauth2accesstoken --password-stdin https://$AR_PATH
+    - helm upgrade --install $RELEASE_NAME oci://$AR_PATH/$AR_PROJECT_ID/$REPO_PATH/charts/$CHART_NAME --version $CHART_VERSION
+      --set pipeline_url=${CI_PIPELINE_URL}
+      -f $HELM_VALUES
+      --set image=$AR_PATH/$AR_PROJECT_ID/$REPO_PATH/${CI_PROJECT_NAME}:${CI_COMMIT_BRANCH}-${CI_COMMIT_SHORT_SHA}
+      --namespace $NAMESPACE
+  rules:
+    - !reference [ .default-deploy-rules,rules ]

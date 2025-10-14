@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class ENV(StrEnum):
     LOCAL = 'local'
-    RD = 'qa'
+    QA = 'qa'
     DEV = 'dev'
     STAGING = 'staging'
     PROD = 'prod'
@@ -19,7 +19,6 @@ class Config(BaseSettings):
 
     env: ENV
     bigquery_data_project: str = Field(min_length=1)
-    bigquery_bi_project: str = Field(min_length=1)
 
     bigquery_ai_feature_dataset: str = "TECH_AI_Feature"
     bigquery_ai_output_dataset: str = "TECH_AI_Output"

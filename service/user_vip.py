@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+import decorators
 from repository.Enums import UserTagTask, UserTagThreshold
 from .shared_model import SharedModel
 
@@ -12,6 +13,7 @@ class UserVIPMonitor(SharedModel):
     def __init__(self):
         super().__init__()
 
+    @decorators.timer
     def execute(self, data_date: date, hall_id: int) -> None:
         start_date = data_date - timedelta(days=self.Days)
         end_date = data_date

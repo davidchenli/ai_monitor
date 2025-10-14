@@ -1,115 +1,76 @@
-import sys
-import getopt
-import functools
-import time
-from service import user_loss, risk_user, user_vip, user_health
-from datetime import datetime, timedelta
-import traceback
-from repository.SsrBQAdaptor import SsrBQAdaptor
-from repository.CloudLogging import CloudLogging
-from submodule.cloudlogging.CloudLogging.Enums import Department, Team, Platform
-from repository.BqSql import SharedSql
+import logging
 import warnings
+import argparse
+import traceback
+from typing import Dict, Any
+from datetime import datetime, timedelta
 
 from config import config
+from service import UserLossMonitor, UserVIPMonitor, UserHealthMonitor, RiskUserMonitor
 
 warnings.simplefilter(action='ignore')
 
-def work_func(task, arg_dict):
-    logging = CloudLogging()
-    request_parameters = {'data_date': str(arg_dict["data_date"]), 'task': task, 'hall_name': arg_dict["hall"]}
 
-    print(f'excuse {arg_dict["hall"]} database\n'
-          f'daily restore date {arg_dict["data_date"]}\n'
-          f'task is {task}')
-    logging.collect_audit_log(f'base params: data_date: {request_parameters}')
+def parse_arguments() -> Dict[str, Any]:
+    current_datetime = datetime.now(config.current_timezone)
+    data_date = (current_datetime - timedelta(days=1)).date()
 
-    task_map = {
-        # 分析
-        'healthy': functools.partial(HealthyMonitor, arg_dict=arg_dict),  # healthy模型監控
-        't40003': functools.partial(T40003Monitor, arg_dict=arg_dict),  # t40003模型監控
-        't40001': functools.partial(T40001Monitor, arg_dict=arg_dict),  # t40001模型監控
-        'nosaving': functools.partial(NoSavingMonitor, arg_dict=arg_dict),  # 註冊未存款模型監控
-        't40004': functools.partial(T40004Monitor, arg_dict=arg_dict),  # t40004模型監控
-        't40030': functools.partial(T40030Monitor, arg_dict=arg_dict),  # t40030模型監控
-        'generate_label': functools.partial(GenerateLabel, arg_dict=arg_dict),  # t40004&t40030的label計算
+    parser = argparse.ArgumentParser(add_help=False)
+
+    parser.add_argument('-d', '--date', type=lambda s: datetime.strptime(s, "%Y-%m-%d").date(), help='data_date',
+                        default=data_date)
+    parser.add_argument('-h', '--hall_id', type=str, help='hall_id')
+    parser.add_argument('-t', '--task', type=str, help='task')
+
+    args = parser.parse_args()
+
+    return {
+        "data_date": args.date,
+        "hall_id": args.hall_id,
+        "task": args.task,
     }
-    task_function = task_map[task]
+
+
+def get_execute_task(task):
     try:
-        st = time.time()
-        m = task_function()
-        logging.collect_audit_log('start get_source_data')
-        m.get_source_data()
-        logging.collect_audit_log('end get_source_data')
-        if m.flag == False:
-            logging.collect_audit_log('start calculate')
-            m.calculate()
-            logging.collect_audit_log('end calculate')
-            logging.collect_audit_log('start output')
-            m.output()
-            logging.collect_audit_log('end output')
-            et = time.time()
-            print(f'cost of {task_function.func.__name__} Model {et - st} seconds')
-    except Exception as e:
-        traceback.print_exc()
-        raise
-
-
-def main(argv):
-    try:
-        logging = CloudLogging()
-        opts, args = getopt.getopt(args=argv, shortopts='h:v:t:d:',
-                                   longopts=['hall_id', 'hall_name=', 'task=', 'restore-date='])
-
-        task = "healthy"
-        result = None
-        hall_id_list = None
-        data_date = datetime.now().date()
-        arg_dict = {
-            'type': 'spanner',
+        task_map = {
+            'user_loss': UserLossMonitor,  # 即將流失客
+            'user_vip': UserVIPMonitor,  # 潛在vip客
+            'user_health': UserHealthMonitor,  # 小額健康客
+            'risk_user': RiskUserMonitor  # 壞壞客
         }
-        for opt, arg in opts:
-            if opt in ('-d', '--restore-date'):
-                data_date = datetime.strptime(arg, '%Y-%m-%d').date() - timedelta(days=1)
-            elif opt in ('-t', '--task'):
-                task = str(arg)
-            elif opt in ('-h', '--hall_id'):
-                hall_id_list = [arg]
-        if hall_id_list is not None:
-            ssr_bq_adaptor = SsrBQAdaptor()
-            whole_hall_list = ssr_bq_adaptor.get_data(SharedSql().get_hall_info(task, data_date, hall_id_list)).to_dict(orient='records')[0]
-            arg_dict.update(whole_hall_list)
-        else:
-            arg_dict['hall'] = 'all'
-            arg_dict['hall_id'] = '0'
-            arg_dict['data_date'] = data_date
-        arg_dict['domain_id'] = 0
-        request_parameters = {'data_date': str(data_date), 'task': task, 'hall_id': arg_dict['hall']}
-        logging.collect_audit_log(f'base params: data_date: {request_parameters}')
-        start = time.time()
+        task_function = task_map[task]
+        return task_function()
+    except:
+        raise ValueError(f"Cannot get required task {task}!")
 
-        logging.collect_audit_log(f'{task} start')
-        work_func(task, arg_dict)
-        logging.collect_audit_log(f'{task} is complete')
-        logging.collect_audit_log(f'{task} end cost {time.time() - start}')
+
+def main():
+    result = None
+    task = None
+    try:
+        arg_dict = parse_arguments()
+        data_date = arg_dict.get("data_date")
+        hall_id = arg_dict.get("hall_id")
+        task = arg_dict.get("task")
+
+        if task is None:
+            raise KeyError("required task")
+
+        logging.info(f"input params hall = {hall_id}, task = {task},data_date = {data_date}")
+
+        execute_task = get_execute_task(task)
+        execute_task.execute(data_date, hall_id)
         result = "Success"
 
-    except :
+    except Exception:
         result = "Failure"
-        traceback.print_exc()
-        print('執行錯誤.')
+        logging.exception(traceback.format_exc())
         raise
+
     finally:
-        logging.send_audit_log(result='success', execute_detail=' \n'.join(logging.audit_log_list),
-                               request_parameters=request_parameters,
-                               service_name=f"ai_python_cdp_model_monitor", env=config.env, platform=Platform.AGENT_SYSTEM,
-                               department=Department.CDP, team=Team.AI)
-        if result == "Failure":
-            logging.send_error_log(error_detail=traceback.format_exc(),
-                                   request_parameters=request_parameters,
-                                   service_name='ai_python_cdp_model_monitor',
-                                   env=config.env, department=Department.CDP, team=Team.AI,
-                                   platform=Platform.AGENT_SYSTEM)
+        logging.info(f"Execution of {task} completed, result is {result}")
+
 
 if __name__ == '__main__':
-        main(sys.argv[1:])
+    main()

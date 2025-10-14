@@ -1,0 +1,51 @@
+pipeline_url: manual
+platform: bbin
+env: dev
+namespace: audit
+ksa: bbin-dev-audit
+nodepool: etl-pool
+timeZone: "Asia/Taipei"   #時區，預設台北
+backoffLimit: 3   #幾次重啟失敗後會刪除
+successfulJobsHistoryLimit: 3   #紀錄最近成功
+failedJobsHistoryLimit: 1       #紀錄最近失敗
+image:
+default_jobEnv:
+  env: dev
+  bigquery_data_project: gcp-20221207-004
+
+cronJobList:
+  - jobName: ai-tag-monitor-risk-user
+    platform: bbin
+    schedule: "00 17 * * *"
+    command: "python main.py -t risk_user -h 6"
+    requestsCPU: "300m"
+    requestsMemory: "800Mi"
+    limitsCPU: "400m"
+    limitsMemory: "1200Mi"
+
+  - name: ai-tag-monitor-user-loss
+    platform: bbin
+    schedule: "00 17 * * *"
+    command: "python main.py -t user_loss -h 6"
+    requestsCPU: "300m"
+    requestsMemory: "800Mi"
+    limitsCPU: "400m"
+    limitsMemory: "1200Mi"
+
+  - name: ai-tag-monitor-user-health
+    platform: bbin
+    schedule: "00 17 * * *"
+    command: "python main.py -t user_health -h 6"
+    requestsCPU: "300m"
+    requestsMemory: "800Mi"
+    limitsCPU: "400m"
+    limitsMemory: "1200Mi"
+
+  - name: ai-tag-monitor-user-vip
+    platform: bbin
+    schedule: "00 17 * * *"
+    command: "python main.py -t user_vip -h 6"
+    requestsCPU: "300m"
+    requestsMemory: "800Mi"
+    limitsCPU: "400m"
+    limitsMemory: "1200Mi"

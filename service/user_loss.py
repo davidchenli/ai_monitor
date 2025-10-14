@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+import decorators
 from repository.Enums import UserTagTask, UserTagThreshold
 from .shared_model import SharedModel
 
@@ -12,7 +13,8 @@ class UserLossMonitor(SharedModel):
     def __init__(self):
         super().__init__()
 
-    def execute(self, data_date: date, hall_id: int):
+    @decorators.timer
+    def execute(self, data_date: date, hall_id: int) -> None:
         end_date = data_date - timedelta(days=self.Days)
 
         evaluate_user_df = self.bigquery.get_active_user(end_date, hall_id)
